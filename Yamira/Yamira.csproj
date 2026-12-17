@@ -70,6 +70,8 @@
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="TSModules.cs" />
+    <Compile Include="YamiraVolumeTarget.cs" />
+    <Compile Include="YamiraPortableProtection.cs" />
     <Compile Include="YamiraMain.cs">
       <SubType>Form</SubType>
     </Compile>

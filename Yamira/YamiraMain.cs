@@ -183,39 +183,42 @@ namespace Yamira{
         }
         // LOAD USB DRIVES
         // ======================================================================================================
+        private bool volumeOperationInProgress;
         private void LoadUSBDrives(){
-            if (string.IsNullOrEmpty(lang_path))
+            if (string.IsNullOrEmpty(lang_path) || Program.virtualization_mode || volumeOperationInProgress || IsDisposed || Disposing)
                 return;
             TSGetLangs software_lang = new TSGetLangs(lang_path);
             try{
+                var targets = YamiraVolumeTarget.List();
                 DataMainTable.Rows.Clear();
-                DriveInfo[] allDrives = DriveInfo.GetDrives();
-                //
-                string protect_on = software_lang.TSReadLangs("Yamira", "y_protect_status_active");
-                string protect_off = software_lang.TSReadLangs("Yamira", "y_protect_status_disabled");
-                //
-                int detectedDeviceCount = allDrives.Count(drive => drive.DriveType == DriveType.Removable && drive.IsReady);
-                foreach (DriveInfo drive in allDrives.Where(d => d.DriveType == DriveType.Removable && d.IsReady)){
-                    string deviceName = string.IsNullOrEmpty(drive.VolumeLabel) ? software_lang.TSReadLangs("Yamira", "y_default_name") : drive.VolumeLabel;
-                    string writePermissionStatus = HasWritePermission(drive.RootDirectory.FullName) ? protect_off : protect_on;
-                    DataMainTable.Rows.Add(drive.Name, deviceName, drive.DriveFormat, TS_FormatSize(drive.TotalSize), TS_FormatSize(drive.AvailableFreeSpace), writePermissionStatus, !HasWritePermission(drive.RootDirectory.FullName));
+                foreach (var target in targets){
+                    string deviceName = string.IsNullOrEmpty(target.Label) ? software_lang.TSReadLangs("Yamira", "y_default_name") : target.Label;
+                    string statusKey = ProtectionStatusKey(target, YamiraPortableProtection.GetState(target, default_create_folder));
+                    int index = DataMainTable.Rows.Add(target.RootPath, deviceName, target.FileSystem, TS_FormatSize(target.TotalSize),
+                        TS_FormatSize(target.AvailableFreeSpace), software_lang.TSReadLangs("Yamira", statusKey), statusKey);
+                    DataMainTable.Rows[index].Tag = target;
                 }
                 DataMainTable.ClearSelection();
-                Label_NotUSB.Visible = detectedDeviceCount == 0;
+                Label_NotUSB.Visible = targets.Count == 0;
             }catch (Exception ex){
-                TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), ex.Message));
+                DataMainTable.Rows.Clear();
+                Label_NotUSB.Visible = false;
+                TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), YamiraOperationException.Localize(ex, software_lang)));
             }
         }
-        private bool HasWritePermission(string path){
-            if (string.IsNullOrEmpty(path))
-                return false;
-            try{
-                string tempFilePath = Path.Combine(path, Path.GetRandomFileName());
-                using (FileStream fs = File.Create(tempFilePath, 1, FileOptions.DeleteOnClose)){
-                    return true;
-                }
-            }catch{ return false; }
+
+        private static string ProtectionStatusKey(YamiraVolumeTarget target, YamiraPortableProtection.ProtectionState state){
+            switch (state){
+                case YamiraPortableProtection.ProtectionState.Active: return "y_protect_status_active";
+                case YamiraPortableProtection.ProtectionState.Recovery: return "y_protect_recovery";
+                case YamiraPortableProtection.ProtectionState.Restricted: return "y_protect_restricted";
+                case YamiraPortableProtection.ProtectionState.NotManaged:
+                    return string.Equals(target.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase)
+                        ? "y_protect_status_disabled" : "y_protect_not_supported";
+                default: return "y_protect_unknown";
+            }
         }
+
         private void VirtualizationModeData(){
             DataMainTable.Rows.Add(@"F:\", "TS SanDisk Ultra Luxe", "FAT32", "29,7 GB", "14,2 GB", "On", true);
             DataMainTable.Rows.Add(@"G:\", "TS Samsung Bar Plus", "NTFS", "59,5 GB", "27,5 GB", "On", true);
@@ -261,216 +264,203 @@ namespace Yamira{
         }
         // BTN ACTIVE PROTECT
         // ======================================================================================================
-        private void BtnActiveProtect_Click(object sender, EventArgs e){
-            TSGetLangs software_lang = new TSGetLangs(lang_path);
-            if (DataMainTable.SelectedRows.Count == 0){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
-                return;
-            }
-            string rootPath = DataMainTable.SelectedRows[0].Cells[0].Value?.ToString()?.Trim();
-            if (string.IsNullOrEmpty(rootPath)){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
-                return;
-            }
-            var driveInfo = new DriveInfo(Path.GetPathRoot(rootPath));
-            string deviceName = !string.IsNullOrEmpty(driveInfo.VolumeLabel) ? driveInfo.VolumeLabel : software_lang.TSReadLangs("Yamira", "y_default_name");
-            if (HasWritePermission(rootPath)){
-                if (driveInfo.DriveFormat == "NTFS"){
-                    string firewallFolderPath = Path.Combine(rootPath, default_create_folder);
-                    DialogResult check_open_protect = TS_MessageBoxEngine.TS_MessageBox(this, 4, software_lang.TSReadLangs("Yamira", "y_protect_on_info"));
-                    if (check_open_protect == DialogResult.Yes){
-                        try{
-                            if (Directory.Exists(rootPath)){
-                                if (!Directory.Exists(firewallFolderPath)){
-                                    Directory.CreateDirectory(firewallFolderPath);
-                                }
-                                // Root dizine yazma izni kaldırılıyor, firewall klasörüne yazma izni veriliyor
-                                TS_USBProtect(rootPath, false); // Root directory write off (yazma kapalı)
-                                TS_USBProtect(firewallFolderPath, true); // Firewall folder write on (yazma açık)
-                                //
-                                LoadUSBDrives();
-                                //
-                                DialogResult successAfterOpen = TS_MessageBoxEngine.TS_MessageBox(this, 5, string.Format(software_lang.TSReadLangs("Yamira", "y_process_success"), $"{rootPath} ({deviceName})", "\n\n", firewallFolderPath, "\n\n"));
-                                if (successAfterOpen == DialogResult.Yes){
-                                    Process.Start(firewallFolderPath);
-                                }
-                            }else{
-                                TS_MessageBoxEngine.TS_MessageBox(this, 3, software_lang.TSReadLangs("Yamira", "y_root_directory_not_null"));
-                            }
-                        }catch (Exception ex){
-                            LoadUSBDrives();
-                            TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), ex.Message));
-                        }
-                    }
-                }else{
-                    TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_not_ntfs_file_system"));
-                }
-            }else{
-                TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_protect_on"));
-            }
+        private async void BtnActiveProtect_Click(object sender, EventArgs e){
+            await ChangeProtectionAsync(true);
         }
-        // BTN DISABLED PROTECT
-        // ======================================================================================================
-        private void BtnDisabledProtect_Click(object sender, EventArgs e){
-            TSGetLangs software_lang = new TSGetLangs(lang_path);
-            if (DataMainTable.SelectedRows.Count == 0){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
-                return;
-            }
-            string rootPath = DataMainTable.SelectedRows[0].Cells[0].Value?.ToString()?.Trim();
-            if (string.IsNullOrEmpty(rootPath)){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
-                return;
-            }
-            var driveInfo = new DriveInfo(Path.GetPathRoot(rootPath));
-            string deviceName = !string.IsNullOrEmpty(driveInfo.VolumeLabel) ? driveInfo.VolumeLabel : software_lang.TSReadLangs("Yamira", "y_default_name");
 
-            if (!HasWritePermission(rootPath)){
-                string firewallFolderPath = Path.Combine(rootPath, default_create_folder);
-                DialogResult check_disabled_protect = TS_MessageBoxEngine.TS_MessageBox(this, 4, software_lang.TSReadLangs("Yamira", "y_protect_off_info"));
-                if (check_disabled_protect == DialogResult.Yes){
-                    try{
-                        if (Directory.Exists(rootPath)){
-                            // Root dizine yazma izni veriliyor, firewall klasörüne de izin veriliyor
-                            TS_USBProtect(rootPath, true);  // Root directory write on (yazma açık)
-                            TS_USBProtect(firewallFolderPath, true); // Firewall folder write on (yazma açık)
-                            //
-                            LoadUSBDrives();
-                            TS_MessageBoxEngine.TS_MessageBox(this, 1, string.Format(software_lang.TSReadLangs("Yamira", "y_process_disabled_success"), rootPath, deviceName));
-                        }else{
-                            TS_MessageBoxEngine.TS_MessageBox(this, 3, software_lang.TSReadLangs("Yamira", "y_root_directory_not_null"));
-                        }
-                    }catch (Exception ex){
-                        LoadUSBDrives();
-                        TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), ex.Message));
-                    }
-                }
-            }else{
-                TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_protect_off"));
-            }
+        private async void BtnDisabledProtect_Click(object sender, EventArgs e){
+            await ChangeProtectionAsync(false);
         }
-        // TS USB PROTECT ALGORITHM
-        // ======================================================================================================
-        void TS_USBProtect(string folderPath, bool allowWriteAccess){
-            if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
-                return;
-            try{
-                DirectoryInfo dirInfo = new DirectoryInfo(folderPath);
-                DirectorySecurity dirSecurity = dirInfo.GetAccessControl();
-                string allUsers = "Everyone"; // 'Everyone' group for all users
-                // Önce tüm Write izin engelleme kurallarını kaldır (varsa)
-                var denyRules = dirSecurity.GetAccessRules(true, true, typeof(NTAccount)).OfType<FileSystemAccessRule>().Where(r => r.IdentityReference.Value == allUsers && r.FileSystemRights.HasFlag(FileSystemRights.Write) && r.AccessControlType == AccessControlType.Deny).ToList();
-                foreach (var rule in denyRules){
-                    dirSecurity.RemoveAccessRule(rule);
-                }
-                if (allowWriteAccess){
-                    // Write erişim izni ver
-                    dirSecurity.AddAccessRule(new FileSystemAccessRule(allUsers, FileSystemRights.Write, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-                }else{
-                    // Write erişim engelle
-                    dirSecurity.AddAccessRule(new FileSystemAccessRule(allUsers, FileSystemRights.Write, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Deny));
-                }
-                dirInfo.SetAccessControl(dirSecurity);
-            }catch (Exception ex){
-                if (!string.IsNullOrEmpty(lang_path)){
-                    TSGetLangs software_lang = new TSGetLangs(lang_path);
-                    TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), ex.Message));
-                }
-            }
-        }
-        // NTFS FORMAT BTN
-        // ======================================================================================================
-        private void BtnFormatNTFS_Click(object sender, EventArgs e){
+
+        private async Task ChangeProtectionAsync(bool apply){
+            if (volumeOperationInProgress || string.IsNullOrEmpty(lang_path) || Program.virtualization_mode) return;
             TSGetLangs software_lang = new TSGetLangs(lang_path);
-            if (DataMainTable.SelectedRows.Count == 0){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
+            string L(string key) => software_lang.TSReadLangs("Yamira", key);
+            var target = DataMainTable.SelectedRows.Count == 1 ? DataMainTable.SelectedRows[0].Tag as YamiraVolumeTarget : null;
+            if (target == null){
+                TS_MessageBoxEngine.TS_MessageBox(this, 2, L("y_process_start_info"));
                 return;
             }
-            string rootPath = DataMainTable.SelectedRows[0].Cells[0].Value?.ToString()?.Trim();
-            if (string.IsNullOrEmpty(rootPath)){
-                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
-                return;
-            }
-            if (Directory.Exists(rootPath)){
-                DriveInfo driveInfo = new DriveInfo(rootPath);
-                if (!string.Equals(driveInfo.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase)){
-                    DialogResult result = TS_MessageBoxEngine.TS_MessageBox(this, 6, string.Format(software_lang.TSReadLangs("Yamira", "y_ntfs_warning"), "\n\n", "\n\n"));
-                    if (result == DialogResult.Yes){
-                        this.Text = TS_VersionEngine.TS_SoftwareVersion(0) + " - " + software_lang.TSReadLangs("Yamira", "y_ntfs_format_title");
-                        Task.Run(() => FormatDrive(driveInfo.RootDirectory.ToString(), "TS_USB"));
-                    }
-                }else{
-                    TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_not_ntfs_file_system_not"));
-                }
-            }else{
-                TS_MessageBoxEngine.TS_MessageBox(this, 3, software_lang.TSReadLangs("Yamira", "y_root_directory_not_null"));
-            }
-        }
-        // NTFS FORMAT DRIVE ALGORITHM
-        // ======================================================================================================
-        private void FormatDrive(string driveLetter, string driveName){
-            if (string.IsNullOrEmpty(lang_path))
-                return;
-            TSGetLangs software_lang = new TSGetLangs(lang_path);
-            string scriptFilePath = null;
+
+            volumeOperationInProgress = true;
             try{
-                if (string.IsNullOrEmpty(driveLetter) || driveLetter.Trim().Length == 0)
+                try { YamiraVolumeTarget.RequireCurrent(target); }
+                catch (IOException ex) { throw new YamiraOperationException("y_usb_target_changed", ex); }
+
+                if (!string.Equals(target.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase)){
+                    TS_MessageBoxEngine.TS_MessageBox(this, 2, L("y_not_ntfs_file_system"));
                     return;
-                char letter = char.ToUpperInvariant(driveLetter.Trim()[0]);
-                string safeDriveName = TSFormatSafeLabel(driveName);
-                string diskPartScript = $"select volume {letter}:\r\nformat fs=ntfs quick label=\"{safeDriveName}\"";
-                //
-                scriptFilePath = Path.GetTempFileName();
-                File.WriteAllText(scriptFilePath, diskPartScript);
-                //
-                ProcessStartInfo processInfo = new ProcessStartInfo{
-                    FileName = "diskpart.exe",
-                    Arguments = $"/s \"{scriptFilePath}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    Verb = "runas"
-                };
-                using (Process process = Process.Start(processInfo)){
-                    string output = process.StandardOutput.ReadToEnd();
-                    string error = process.StandardError.ReadToEnd();
-                    process.WaitForExit();
-                    if (this.InvokeRequired){
-                        this.BeginInvoke((MethodInvoker)(() => {
-                            Text = TS_VersionEngine.TS_SoftwareVersion(0);
-                            LoadUSBDrives();
-                        }));
-                    }else{
-                        Text = TS_VersionEngine.TS_SoftwareVersion(0);
-                        LoadUSBDrives();
+                }
+                var current = YamiraPortableProtection.GetState(target, default_create_folder);
+                if (apply && current != YamiraPortableProtection.ProtectionState.NotManaged){
+                    TS_MessageBoxEngine.TS_MessageBox(this, 2, L(ProtectionStatusKey(target, current)));
+                    return;
+                }
+                if (!apply && current != YamiraPortableProtection.ProtectionState.Active && current != YamiraPortableProtection.ProtectionState.Recovery){
+                    TS_MessageBoxEngine.TS_MessageBox(this, 2, L(ProtectionStatusKey(target, current)));
+                    return;
+                }
+                if (target.IsReadOnly){
+                    TS_MessageBoxEngine.TS_MessageBox(this, 2, L("y_protect_restricted"));
+                    return;
+                }
+
+                string label = string.Concat((target.Label ?? "").Where(c => !char.IsControl(c) &&
+                    char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format));
+                if (string.IsNullOrWhiteSpace(label)) label = L("y_default_name");
+                string identity = $"{target.RootPath} ({label})  /  {target.Serial:X8}";
+                string confirmation = identity + "\r\n\r\n" + L(apply ? "y_protect_on_info" : "y_protect_off_info");
+                if (MessageBox.Show(this, confirmation, Application.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+
+                BtnActiveProtect.Enabled = BtnDisabledProtect.Enabled = BtnFormatNTFS.Enabled = false;
+                string folderName = default_create_folder;
+                await Task.Run(() => {
+                    if (apply) YamiraPortableProtection.Protect(target, folderName);
+                    else YamiraPortableProtection.Remove(target, folderName);
+                });
+                if (apply){
+                    string writableFolder = Path.Combine(target.RootPath, folderName);
+                    var open = TS_MessageBoxEngine.TS_MessageBox(this, 5, string.Format(L("y_process_success"), identity, "\n\n", writableFolder, "\n\n"));
+                    if (open == DialogResult.Yes){
+                        try{
+                            YamiraVolumeTarget.RequireCurrent(target, true);
+                            Process.Start(writableFolder);
+                        }catch (Exception ex){
+                            TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(L("y_default_error"), YamiraOperationException.Localize(ex, software_lang)));
+                        }
                     }
-                    if (process.ExitCode == 0){
-                        TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_ntfs_format_success"));
-                    }else{
-                        TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_ntfs_format_error"), error));
-                    }
+                }else{
+                    TS_MessageBoxEngine.TS_MessageBox(this, 1, string.Format(L("y_process_disabled_success"), target.RootPath, label));
                 }
             }catch (Exception ex){
-                if (this.InvokeRequired){
-                    this.BeginInvoke((MethodInvoker)(() => {
-                        Text = TS_VersionEngine.TS_SoftwareVersion(0);
-                        LoadUSBDrives();
-                    }));
-                }else{
-                    Text = TS_VersionEngine.TS_SoftwareVersion(0);
+                string intro = L(apply ? "y_protect_open_failed" : "y_protect_close_failed");
+                TS_MessageBoxEngine.TS_MessageBox(this, 3, intro + "\r\n\r\n" + YamiraOperationException.Localize(ex, software_lang));
+            }finally{
+                volumeOperationInProgress = false;
+                if (!IsDisposed && !Disposing){
+                    BtnActiveProtect.Enabled = BtnDisabledProtect.Enabled = BtnFormatNTFS.Enabled = true;
                     LoadUSBDrives();
                 }
-                TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_default_error"), ex.Message));
             }
-            finally{
-                if (!string.IsNullOrEmpty(scriptFilePath) && File.Exists(scriptFilePath)){
-                    try{
-                        File.Delete(scriptFilePath);
-                    }catch { }
+        }
+
+        // NTFS FORMAT BTN
+        // ======================================================================================================
+        private async void BtnFormatNTFS_Click(object sender, EventArgs e){
+            if (volumeOperationInProgress || string.IsNullOrEmpty(lang_path))
+                return;
+
+            TSGetLangs software_lang = new TSGetLangs(lang_path);
+            YamiraVolumeTarget selected = DataMainTable.SelectedRows.Count == 1
+                ? DataMainTable.SelectedRows[0].Tag as YamiraVolumeTarget
+                : null;
+            if (selected == null){
+                TS_MessageBoxEngine.TS_MessageBox(this, 2, software_lang.TSReadLangs("Yamira", "y_process_start_info"));
+                return;
+            }
+
+            string label = string.Concat((selected.Label ?? string.Empty)
+                .Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format));
+            string targetText = $"{selected.RootPath} [{label}] ({selected.FileSystem}){Environment.NewLine}{selected.VolumePath} / {selected.Serial:X8}";
+            string formatTitle = software_lang.TSReadLangs("Yamira", "y_ntfs_format_title");
+            string newLabel = TSFormatSafeLabel("TS_USB");
+
+            volumeOperationInProgress = true;
+            bool wasFormatEnabled = BtnFormatNTFS.Enabled;
+            BtnFormatNTFS.Enabled = false;
+            try{
+                YamiraVolumeTarget.RequireCurrent(selected);
+                if (string.Equals(selected.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase)){
+                    TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_not_ntfs_file_system_not"));
+                    return;
+                }
+
+                string warning = string.Format(software_lang.TSReadLangs("Yamira", "y_ntfs_warning"), "\n\n", "\n\n");
+                DialogResult answer = MessageBox.Show(this,
+                    targetText + "\n\n" + warning + "\n\nNTFS / " + newLabel,
+                    formatTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (answer != DialogResult.Yes)
+                    return;
+
+                Text = TS_VersionEngine.TS_SoftwareVersion(0) + " - " + formatTitle;
+                await Task.Run(() => { FormatPinnedVolume(selected, newLabel); YamiraVolumeTarget.RefreshAfterFormat(selected); });
+                TS_MessageBoxEngine.TS_MessageBox(this, 1, software_lang.TSReadLangs("Yamira", "y_ntfs_format_success"));
+            }catch (Exception ex){
+                TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(
+                    software_lang.TSReadLangs("Yamira", "y_ntfs_format_error"), YamiraOperationException.Localize(ex, software_lang)));
+            }finally{
+                volumeOperationInProgress = false;
+                if (!IsDisposed && !Disposing){
+                    Text = TS_VersionEngine.TS_SoftwareVersion(0);
+                    BtnFormatNTFS.Enabled = wasFormatEnabled;
+                    LoadUSBDrives();
                 }
             }
         }
+
+        private static void FormatPinnedVolume(YamiraVolumeTarget selected, string label){
+            const string volumePrefix = @"\\?\Volume{";
+            const string volumeSuffix = @"}\";
+            string path = selected.VolumePath;
+            if (path == null || path.Length != volumePrefix.Length + 36 + volumeSuffix.Length ||
+                !path.StartsWith(volumePrefix, StringComparison.OrdinalIgnoreCase) ||
+                !path.EndsWith(volumeSuffix, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(path.Substring(volumePrefix.Length, 36), "D", out Guid volumeId) ||
+                volumeId == Guid.Empty)
+                throw new YamiraOperationException("y_error_format_target");
+
+            // Resolve an exact volume GUID to the Storage provider's own instance key, never to a drive letter.
+            // The outstanding method call stays bound to that instance even if the drive letter changes.
+            const string storageNamespace = @"root\Microsoft\Windows\Storage";
+            string escapedPath = path.Replace(@"\", @"\\");
+            using (var searcher = new ManagementObjectSearcher(storageNamespace,
+                "SELECT * FROM MSFT_Volume WHERE Path = '" + escapedPath + "'"))
+            using (ManagementObjectCollection matches = searcher.Get()){
+                if (matches.Count != 1)
+                    throw new YamiraOperationException("y_error_format_target");
+
+                foreach (ManagementObject volume in matches){
+                    using (volume){
+                        if (!string.Equals(volume["Path"] as string, path, StringComparison.OrdinalIgnoreCase) ||
+                            !(volume["DriveType"] is uint driveType) || (driveType != (uint)DriveType.Removable && driveType != (uint)DriveType.Fixed) ||
+                            string.IsNullOrEmpty(volume["ObjectId"] as string) || string.IsNullOrEmpty(volume.Path.RelativePath))
+                            throw new YamiraOperationException("y_error_format_target");
+
+                        using (ManagementBaseObject parameters = volume.GetMethodParameters("Format")){
+                            parameters["FileSystem"] = "NTFS";
+                            parameters["FileSystemLabel"] = label;
+                            parameters["Full"] = false;
+                            parameters["Force"] = false;
+
+                            InvokeConfirmedVolumeFormat(
+                                () => YamiraVolumeTarget.RequireCurrent(selected),
+                                () => {
+                                    try{
+                                        using (ManagementBaseObject result = volume.InvokeMethod("Format", parameters, null)){
+                                            if (result != null && result["ReturnValue"] is uint code)
+                                                return code;
+                                        }
+                                    }catch (Exception ex){
+                                        throw new YamiraOperationException("y_error_format_unconfirmed", ex);
+                                    }
+                                    throw new YamiraOperationException("y_error_format_unconfirmed");
+                                });
+                        }
+                    }
+                    return;
+                }
+            }
+            throw new YamiraOperationException("y_error_format_target");
+        }
+
+        private static void InvokeConfirmedVolumeFormat(Action verify, Func<uint> format){
+            verify();
+            uint status = format();
+            if (status != 0)
+                throw new YamiraOperationException("y_error_format_status", null, status);
+        }
+
         public string TSFormatSafeLabel(string input){
             if (string.IsNullOrWhiteSpace(input))
                 return "DEFAULT_LABEL";
@@ -507,56 +497,67 @@ namespace Yamira{
         }
         // ======================================================================================================
         // USB STATUS INDICATOR
+        private readonly object usbWatcherLock = new object();
+
+        private static void StopUSBIndicator(ManagementEventWatcher watcher, EventArrivedEventHandler handler){
+            if (watcher == null) return;
+            try { watcher.EventArrived -= handler; } catch { }
+            try { watcher.Stop(); } catch { }
+            try { watcher.Dispose(); } catch { }
+        }
+
         private void StartTSUSBIndicator(){
-            Task.Run(() =>{
+            if (Program.virtualization_mode) return;
+            _ = Task.Run(() => {
+                ManagementEventWatcher local = null;
                 try{
-                    if (TSUSBIndicator == null){
-                        // USB takılma (EventType=2) veya çıkarılma (EventType=3) olaylarını dinle
-                        var query_usb_indicator = new WqlEventQuery("SELECT * FROM Win32_VolumeChangeEvent WHERE EventType = 2 OR EventType = 3");
-                        TSUSBIndicator = new ManagementEventWatcher(query_usb_indicator);
-                        TSUSBIndicator.EventArrived += USBIndicator_EventArrived;
-                        TSUSBIndicator.Start();
+                    if (isTSUSBIndicatorDispose) return;
+                    var query = new WqlEventQuery("SELECT * FROM Win32_VolumeChangeEvent WHERE EventType = 2 OR EventType = 3");
+                    local = new ManagementEventWatcher(query);
+                    local.EventArrived += USBIndicator_EventArrived;
+                    local.Start();
+                    lock (usbWatcherLock){
+                        if (!isTSUSBIndicatorDispose && TSUSBIndicator == null){
+                            TSUSBIndicator = local;
+                            local = null;
+                        }
                     }
                 }catch (Exception ex){
-                    if (this.IsHandleCreated && !this.IsDisposed && !string.IsNullOrEmpty(lang_path)){
-                        this.BeginInvoke((MethodInvoker)(() =>{
-                            if (this.IsHandleCreated && !this.IsDisposed){
-                                TSGetLangs software_lang = new TSGetLangs(lang_path);
-                                TS_MessageBoxEngine.TS_MessageBox(this, 3, string.Format(software_lang.TSReadLangs("Yamira", "y_usb_indicator_error"), ex.Message));
-                            }
-                        }));
+                    if (!isTSUSBIndicatorDispose && IsHandleCreated && !IsDisposed && !string.IsNullOrEmpty(lang_path)){
+                        try{
+                            BeginInvoke((MethodInvoker)(() => {
+                                if (isTSUSBIndicatorDispose || IsDisposed || Disposing) return;
+                                var software_lang = new TSGetLangs(lang_path);
+                                TS_MessageBoxEngine.TS_MessageBox(this, 3,
+                                    string.Format(software_lang.TSReadLangs("Yamira", "y_usb_indicator_error"), YamiraOperationException.Localize(ex, software_lang)));
+                            }));
+                        }catch (InvalidOperationException){ }
                     }
+                }finally{
+                    StopUSBIndicator(local, USBIndicator_EventArrived);
                 }
             });
         }
+
         private void USBIndicator_EventArrived(object sender, EventArrivedEventArgs e){
-            if (isTSUSBIndicatorDispose) return;
-            if (this.IsHandleCreated && !this.IsDisposed && !this.Disposing && !string.IsNullOrEmpty(lang_path)){
-                try{
-                    this.BeginInvoke((MethodInvoker)(() =>{
-                        if (isTSUSBIndicatorDispose || string.IsNullOrEmpty(lang_path)) return;
-                        if (this.IsHandleCreated && !this.IsDisposed && !this.Disposing){
-                            LoadUSBDrives();
-                        }
-                    }));
-                }catch{ }
-            }
+            if (isTSUSBIndicatorDispose || !IsHandleCreated || IsDisposed || Disposing) return;
+            try{
+                BeginInvoke((MethodInvoker)(() => {
+                    if (!isTSUSBIndicatorDispose) LoadUSBDrives();
+                }));
+            }catch (InvalidOperationException){ }
         }
+
         private void DisposeUSBIndicator(){
-            if (TSUSBIndicator != null){
-                try{
-                    isTSUSBIndicatorDispose = true;
-                    TSUSBIndicator.EventArrived -= USBIndicator_EventArrived;
-                    TSUSBIndicator.Stop();
-                    TSUSBIndicator.Dispose();
-                    TSUSBIndicator = null;
-                }catch{ }
-                finally{
-                    isTSUSBIndicatorDispose = false;
-                }
+            ManagementEventWatcher watcher;
+            lock (usbWatcherLock){
+                isTSUSBIndicatorDispose = true;
+                watcher = TSUSBIndicator;
+                TSUSBIndicator = null;
             }
+            StopUSBIndicator(watcher, USBIndicator_EventArrived);
         }
-        // ======================================================================================================
+
         // THEME SETTINGS
         private ToolStripMenuItem selected_theme = null;
         private void Select_theme_active(object target_theme){
@@ -800,7 +801,9 @@ namespace Yamira{
                     for (int i = 0; i < DataMainTable.Rows.Count; i++){
                         var row = DataMainTable.Rows[i];
                         object cellValue = row.Cells[6].Value;
-                        if (cellValue is bool isActive){
+                        if (cellValue is string statusKey){
+                            row.Cells[5].Value = software_lang.TSReadLangs("Yamira", statusKey);
+                        }else if (cellValue is bool isActive){
                             row.Cells[5].Value = isActive ? protect_active : protect_disabled;
                         }
                     }
@@ -972,9 +975,13 @@ namespace Yamira{
         // EXIT
         // ======================================================================================================
         private void Yamira_FormClosing(object sender, FormClosingEventArgs e){
+            if (volumeOperationInProgress){
+                e.Cancel = true;
+                TS_MessageBoxEngine.TS_MessageBox(this, 2, new TSGetLangs(lang_path).TSReadLangs("Yamira", "y_usb_operations_busy"));
+                return;
+            }
             DisposeUSBIndicator();
             try { SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged; } catch { }
-            Application.Exit();
         }
     }
 }
