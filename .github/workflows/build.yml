@@ -1,23 +1,39 @@
-name: TS Build App (.NET Framework 4.8.1)
-
-permissions:
-  contents: read
-  pull-requests: write
+name: Build Yamira
 
 on:
   pull_request:
-    branches: [ main ]
+  push:
+    branches: [main, yamira-glow-ci-check]
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build (${{ matrix.platform }})
     runs-on: windows-latest
-
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Build solution
-        run: msbuild Yamira/Yamira.sln /p:Configuration=Release /p:Platform=x64
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate translation files
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: ./.github/scripts/check-translations.ps1
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+      - name: Build release executable
+        shell: pwsh
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+        run: |
+          msbuild Yamira/Yamira.sln /m /p:Configuration=Release "/p:Platform=$env:BUILD_PLATFORM"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $output = "Yamira/bin/$env:BUILD_PLATFORM/Release"
+          if (-not (Test-Path "$output/Yamira.exe" -PathType Leaf)) {
+            throw "Expected Yamira.exe was not produced for $env:BUILD_PLATFORM."
+          }
