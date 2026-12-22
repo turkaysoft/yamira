@@ -32,9 +32,26 @@ jobs:
         env:
           BUILD_PLATFORM: ${{ matrix.platform }}
         run: |
+          msbuild Yamira/Yamira.sln /m /t:Clean /p:Configuration=Release "/p:Platform=$env:BUILD_PLATFORM"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- Yamira/bin/x64/Release/y_langs
+          if ($LASTEXITCODE -ne 0) { throw "Clean changed or removed tracked translations." }
           msbuild Yamira/Yamira.sln /m /p:Configuration=Release "/p:Platform=$env:BUILD_PLATFORM"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $output = "Yamira/bin/$env:BUILD_PLATFORM/Release"
           if (-not (Test-Path "$output/Yamira.exe" -PathType Leaf)) {
             throw "Expected Yamira.exe was not produced for $env:BUILD_PLATFORM."
+          }
+          if (-not (Test-Path "$output/y_langs/English.ini" -PathType Leaf)) {
+            throw "The output is missing its required y_langs/English.ini."
+          }
+          $source = Get-ChildItem -LiteralPath Yamira/bin/x64/Release/y_langs -Filter *.ini -File
+          $built = Get-ChildItem -LiteralPath "$output/y_langs" -Filter *.ini -File
+          if (Compare-Object @($source.Name) @($built.Name) -CaseSensitive) {
+            throw "The built language folder does not match the tracked files."
+          }
+          foreach ($file in $source) {
+            $expected = (Get-FileHash -LiteralPath $file.FullName).Hash
+            $actual = (Get-FileHash -LiteralPath (Join-Path "$output/y_langs" $file.Name)).Hash
+            if ($expected -ne $actual) { throw "Language output differs: $($file.Name)" }
           }
