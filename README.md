@@ -1,93 +1,55 @@
-# Yamira - USB Drive Protection Software
+<p align="center">
+  <img src="Yamira/yamira_images/yamira_logo/YamiraLogo.png" width="76" alt="">
+</p>
 
-[![GitHub downloads](https://img.shields.io/github/downloads/turkaysoft/yamira/total?style=flat&color=1a893c&label=Downloads)](https://github.com/turkaysoft/yamira/releases)
-[![GitHub stars](https://img.shields.io/github/stars/turkaysoft/yamira?style=flat&color=0062cc&label=Stars)](https://github.com/turkaysoft/yamira/stargazers)
-[![GitHub release](https://img.shields.io/github/v/release/turkaysoft/yamira?style=flat&color=5a32a3&label=Latest%20Release)](https://github.com/turkaysoft/yamira/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows-b31d28?style=flat&label=Platform)](https://github.com/turkaysoft/yamira)
+<h1 align="center">Yamira</h1>
 
-**Yamira** is a specialized **USB drive protection software** developed by **Eray Türkay**. It is designed to safeguard your portable storage devices against malware, specifically preventing unauthorized hiding or deletion of your personal files the moment a USB drive is connected. Yamira acts as a proactive shield, ensuring your data remains visible and secure across different environments.
+<p align="center">
+  <strong>Portable USB drive protection for Windows.</strong><br>
+  Built by Eray Türkay.
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/turkaysoft/yamira/releases/latest"><img height="28" src="https://img.shields.io/badge/Download-Yamira-5a32a3?style=for-the-badge&amp;logo=github" alt="Download the latest release of Yamira"></a>
+  <a href="https://buymeacoffee.com/turkaysoft"><img height="28" src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Donate-0a6628?style=for-the-badge&amp;logo=buy-me-a-coffee&amp;logoColor=white" alt="Buy Me a Coffee"></a>
+</p>
 
-### Donate
-You can support this project by making a donation to help ensure its sustainability and the development of new features.
+<p align="center">
+  <a href="https://github.com/turkaysoft/yamira/releases"><img src="https://img.shields.io/github/downloads/turkaysoft/yamira/total?style=flat&amp;color=1a893c&amp;label=Downloads" alt="GitHub downloads"></a>
+  <a href="https://github.com/turkaysoft/yamira/stargazers"><img src="https://img.shields.io/github/stars/turkaysoft/yamira?style=flat&amp;color=0062cc&amp;label=Stars" alt="GitHub stars"></a>
+  <a href="https://github.com/turkaysoft/yamira/releases/latest"><img src="https://img.shields.io/github/v/release/turkaysoft/yamira?style=flat&amp;color=5a32a3&amp;label=Latest%20Release" alt="GitHub release"></a>
+  <a href="https://github.com/turkaysoft/yamira"><img src="https://img.shields.io/badge/platform-Windows-b31d28?style=flat&amp;label=Platform" alt="Platform"></a>
+</p>
 
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Donate-0a6628?style=flat&logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/turkaysoft)
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/4b9e3ff7-786f-45f9-b174-d0626c573321" width="900" alt="Yamira's Windows interface showing USB drive protection controls">
+</p>
 
----
+## Explore Yamira
 
-## Key Features
+| Area | What you can do |
+| --- | --- |
+| **USB devices** | See USB storage, including devices Windows classifies as fixed disks. The list refreshes when devices are plugged in or removed. |
+| **Drive protection** | Enable or remove Yamira protection on an NTFS drive to help prevent unwanted changes to files. |
+| **NTFS formatting** | Check the target device before confirming a format. Formatting erases data: back up anything you want to keep. |
+| **Updates** | Check for a new version from the app or press `F11`. |
 
-* **Privacy First:** Your data stays on your machine; no information is transferred to external servers.
-* **Pure Performance:** Developed exclusively in **C# and .NET Framework** with no external libraries or dependencies.
-* **Portable:** No installation required. Just download it, extract all files from the ZIP, select the appropriate architecture, and run it.
-* **Instant Protection:** Automatically secures USB devices against malware upon connection.
-* **Malware Defense:** Prevents common USB-borne viruses from tampering with your file structure.
-* **File Visibility Guard:** Actively counteracts malware that attempts to hide or delete user data.
-* **Real-Time USB Monitoring:** Continuously monitors USB connection events using Windows Management Instrumentation (WMI) and immediately triggers protection protocols the moment a new drive is detected.
-* **Modern UI:** Clean, intuitive interface compatible with Windows 11 design language, featuring Light, Dark, and System themes.
-* **Multilingual:** It supports 15 different languages, primarily English. You can access the supported languages here: [Supported Languages](https://github.com/turkaysoft/yamira/discussions/1)
-* **Built-in Update Mechanism:** It features a built-in smart update mechanism developed specifically by **Türkaysoft**.
+Available in **15 languages** with light, dark, and system themes. The Yamira app uses no third-party libraries.
 
----
+## Get started
 
-## Interface Preview
+| Step | What to do |
+| --- | --- |
+| **Download** | Get the ZIP from the [latest release](https://github.com/turkaysoft/yamira/releases/latest). |
+| **Extract** | Unzip all files into one folder. No installer is needed. |
+| **Run** | Open `Yamira_x64.exe` on x64 PCs or `Yamira_arm64.exe` on ARM64 PCs. |
+| **Requirements** | Windows 10 22H2 (x64) or Windows 11 (x64 or ARM64), [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481), and at least 50 MB of free RAM. |
 
-<img width="1010" height="633" alt="Yamira UI" src="https://github.com/user-attachments/assets/4b9e3ff7-786f-45f9-b174-d0626c573321" />
+## Help and contribute
 
----
-
-## Getting Started
-
-1.  Navigate to the **[Releases](https://github.com/turkaysoft/yamira/releases/latest)** page.
-2.  Download the latest ZIP file.
-3.  **Extract all files from the ZIP** (Important: Application requires all folder contents to run correctly).
-4.  Launch the executable corresponding to your architecture:
-    * `Yamira_x64.exe`: For standard 64-bit Intel/AMD systems.
-    * `Yamira_arm64.exe`: For ARM-based devices like Surface Pro.
-
----
-
-## Translation Support
-
-* **Translation Support:** Community-driven localization via the official [Translation Guide](https://github.com/turkaysoft/yamira/discussions/1).
-
----
-
-## System Requirements
-
-| Feature | Minimum Requirements | Recommended Requirements |
-| :--- | :--- | :--- |
-| **OS** | Windows 10 22H2 x64 | Windows 11 25H2 x64 |
-| **CPU** | x64 or ARM64 | x64 or ARM64 |
-| **RAM** | 50 MB Free RAM | 75 MB Free RAM |
-| **.NET** | .NET Framework 4.8.1 | .NET Framework 4.8.1 |
-
----
-
-## Shortcut Keys
-
-| Shortcut | Action |
-|--|--|
-| `F1` | Light Theme |
-| `F2` | Dark Theme |
-| `F3` | System Theme |
-| `F4` | Starting With: Windowed |
-| `F5` | Starting With: Full Screen |
-| `F11` | Check Updates |
-| `F12` | About |
-| `CTRL + Alt + D` | Donate Page |
-
----
-
-## Security
-
-* **Zero Data Export Policy:** Your privacy is our priority; no data leaves your machine.
-* **No Dependencies:** Developed entirely from scratch using its own source code, there are no risks from security vulnerabilities in third-party libraries.
-* **Open Source:** All source code for the program is open and can be reviewed by anyone.
-
----
-
-## License
-
-This software is offered free of charge as part of the **Türkaysoft solutions package** and is protected under the [**MIT License**](https://github.com/turkaysoft/yamira?tab=MIT-1-ov-file).
+| Need | Where to go |
+| --- | --- |
+| **Project** | [Official website](https://turkaysoft.com/yamira) · [MIT license](LICENSE) |
+| **Help** | [Ask a question](https://github.com/turkaysoft/yamira/discussions/categories/q-a) · [Report a bug](https://github.com/turkaysoft/yamira/issues/new/choose) |
+| **Contribute** | [Contribution guide](CONTRIBUTING.md) · [Help translate](https://github.com/turkaysoft/yamira/discussions/1) |
+| **Privacy and security** | [Privacy policy](https://turkaysoft.com/privacy-policy) · [Security reporting](SECURITY.md) |
