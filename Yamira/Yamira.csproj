@@ -137,6 +137,11 @@
     <None Include="yamira_images\yamira_ui\theme_dark\ct_ntfs_format_dark.png" />
     <None Include="yamira_images\yamira_ui\theme_dark\ct_github_dark.png" />
   </ItemGroup>
-  <ItemGroup />
+  <ItemGroup Condition="'$(PlatformTarget)' == 'ARM64'">
+    <Content Include="bin\x64\Release\y_langs\*.ini">
+      <TargetPath>y_langs\%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

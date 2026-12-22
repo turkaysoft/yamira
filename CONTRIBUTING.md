@@ -31,7 +31,7 @@ msbuild Yamira\Yamira.sln /m /p:Configuration=Release /p:Platform=ARM64
 
 | Step | What to do |
 | --- | --- |
-| **Build** | Find the executables in `Yamira/bin/x64/Release/` and `Yamira/bin/ARM64/Release/`. The tracked translations are in `Yamira/bin/x64/Release/y_langs/`. Keep a copy of that folder next to the executable when testing from the ARM64 build output. |
+| **Build** | Find the executables in `Yamira/bin/x64/Release/` and `Yamira/bin/ARM64/Release/`. Both use the tracked translations in `Yamira/bin/x64/Release/y_langs/`. |
 | **Test** | Run the executable for your architecture and check the screens or features you changed. |
 | **Submit** | Work on a branch and open a focused pull request against `main`. Say what you tested, on which platform, and what remains untested. |
 
