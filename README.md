@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/4b9e3ff7-786f-45f9-b174-d0626c573321" width="900" alt="Yamira's Windows interface showing USB drive protection controls">
+  <img width="1010" height="633" alt="Yamira UI" src="https://github.com/user-attachments/assets/a3143e81-ebc2-497a-b79f-3cb59991f63e" />
 </p>
 
 ## Explore Yamira
